@@ -126,6 +126,10 @@
     plan.innerHTML = '<div><label for="weight" class="weight-label">' + icon('scale') + '晨起体重</label><div class="weight-field"><input id="weight" type="number" inputmode="decimal" min="0.1" max="1000" step="any" placeholder="填写" autocomplete="off"><span>kg</span></div></div><label class="training"><span class="switch-label">' + icon('run') + '运动计划</span><span class="switch-row"><input id="exercise" type="checkbox"><span id="train-text"></span></span></label>';
     const weight = plan.querySelector('#weight');
     const exercise = plan.querySelector('#exercise');
+    const ratioControl = el('div', 'ratio-control');
+    ratioControl.innerHTML = '<div class="ratio-heading"><label for="carb-step">碳水系数</label><output for="carb-step"></output></div><input id="carb-step" type="range" min="0" max="10" step="1"><div class="ratio-ends"><span></span><span></span></div>';
+    plan.append(ratioControl);
+    const slider = ratioControl.querySelector('input');
     weight.value = d.weight === null ? '' : d.weight;
     exercise.checked = d.exercise;
     function updateSummary() {
@@ -133,6 +137,17 @@
       const targets = store.targets(data);
       const sums = store.totals(data.entries);
       plan.querySelector('#train-text').textContent = data.exercise ? '运动日' : '休息日';
+      const ratios = store.goalRatios(data);
+      const currentRatio = Number(ratios.carbsPerKg.toFixed(4)) + ' g/kg';
+      const fatGoal = fmt(ratios.fatGrams) + ' g';
+      ratioControl.querySelector('output').value = currentRatio + ' · 脂肪 ' + fatGoal;
+      slider.value = ratios.step;
+      slider.setAttribute('aria-valuetext', '每公斤体重 ' + Number(ratios.carbsPerKg.toFixed(4)) + ' 克碳水，脂肪 ' + fatGoal);
+      slider.hidden = ratios.minCarbs === ratios.maxCarbs;
+      const ends = ratioControl.querySelector('.ratio-ends');
+      ends.hidden = slider.hidden;
+      ends.firstElementChild.textContent = ratios.minCarbs + ' g/kg';
+      ends.lastElementChild.textContent = ratios.maxCarbs + ' g/kg';
       let rings = '';
       const list = el('div', 'macro-list');
       store.nutrients.forEach((key, i) => {
@@ -160,13 +175,14 @@
     function updatePlan() {
       try {
         const w = weight.value === '' && !weight.validity.badInput ? null : weight.value;
-        store.plan(currentDay, w, exercise.checked);
+        store.plan(currentDay, w, exercise.checked, slider.valueAsNumber);
         updateSummary();
       } catch (error) {
         toast(error.message);
         const saved = store.getDay(currentDay);
         weight.value = saved.weight === null ? '' : saved.weight;
         exercise.checked = saved.exercise;
+        updateSummary();
       }
     }
     weight.onchange = updatePlan;
@@ -175,6 +191,7 @@
     };
     weight.onkeydown = event => { if (event.key === 'Enter') weight.blur(); };
     exercise.onchange = updatePlan;
+    slider.oninput = updatePlan;
     updateSummary();
     const heading = el('div', 'history-head');
     heading.append(el('h2', '', '饮食记录'), el('span', 'count', d.entries.length + ' 笔'));

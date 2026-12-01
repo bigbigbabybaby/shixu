@@ -35,7 +35,10 @@ final class DeepSeekClient {
     private static final String UNKNOWN =
             "确实无法识别或没有食物时返回 {\"error\":\"简短的中文说明\"}。";
     private static final String ESTIMATE =
-            "你正在替用户记录一份食物。按日常用语理解商品名、杯型、冷热、甜度和实际份量。"
+            "根据用户的文字生成一餐的待核对清单，返回含 items 数组的 JSON 对象，单项也放入数组。"
+            + "按可单独称重的主食、菜品、饮品分项，混合菜作为一道，不重复列它的原料。"
+            + "每个克数和按价称重只用于对应的菜。明确给出的整餐总重按比例分摊，不要给每道菜都套同一重量。"
+            + "按日常用语理解商品名、杯型、冷热、甜度和实际份量。"
             + "品牌食品饮料优先搜索品牌官方的营养表、点单规格，必要时再查可靠公开资料；"
             + "匹配不到完全相同的定制款时，根据最接近的版本及其奶、茶、糖等配料作合理估算。"
             + "估计杯装饮品的实际可食液体重量（不计包装）；勺、碗等模糊单位按该食物的常见熟食份量估计。"
@@ -92,7 +95,11 @@ final class DeepSeekClient {
 
     JSONObject send(String key, String kind, JSONObject payload) throws IOException, Feedback, JSONException {
         JSONObject result = requestResult(key, kind, requestBody(kind, payload));
-        if ("estimate".equals(kind) && !payload.isNull("grams")) result.put("grams", grams(payload, "grams"));
+        if ("estimate".equals(kind) && !payload.isNull("grams")) {
+            JSONArray items = result.optJSONArray("items");
+            if (items == null) result.put("grams", grams(payload, "grams"));
+            else if (items.length() == 1) items.getJSONObject(0).put("grams", grams(payload, "grams"));
+        }
         return result;
     }
 
@@ -106,8 +113,13 @@ final class DeepSeekClient {
             body.remove("tools");
             body.put("instructions", ESTIMATE + "此次搜索超时，按常见规格与配方近似，note 写明未经检索核实。");
             JSONObject approximate = decode(kind, post(key, body));
-            approximate.remove("sourceUrl");
-            approximate.put("note", "联网查询超时，按常见配方估算。" + approximate.optString("note"));
+            JSONArray rows = approximate.optJSONArray("items");
+            if (rows == null) rows = new JSONArray().put(approximate);
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.getJSONObject(i);
+                row.remove("sourceUrl");
+                row.put("note", "联网查询超时，按常见配方估算。" + row.optString("note"));
+            }
             return approximate;
         }
         try {
@@ -169,7 +181,7 @@ final class DeepSeekClient {
                 if ("chat".equals(kind)) return body.put("instructions", CHAT)
                         .put("input", messages(payload)).put("max_output_tokens", 2200);
                 if (payload.optString("name").trim().isEmpty()) throw new Feedback("请填食物或饮品名称。");
-                return body.put("instructions", ESTIMATE).put("input", payload.toString()).put("max_output_tokens", 1600);
+                return body.put("instructions", ESTIMATE).put("input", payload.toString()).put("max_output_tokens", 3000);
             case "portion":
                 if (payload.optString("portion").trim().isEmpty()) throw new Feedback("请填这次吃了多少。");
                 return body.put("instructions", PORTION).put("input", payload.toString()).put("max_output_tokens", 300);
@@ -259,9 +271,9 @@ final class DeepSeekClient {
         String error = value.optString("error", "").trim();
         if (!error.isEmpty() && !"null".equals(error)) throw new Feedback(error);
         if ("portion".equals(kind)) return new JSONObject().put("grams", grams(value, "grams"));
-        if ("estimate".equals(kind)) return food(value, reply.sources);
+        if ("estimate".equals(kind) && !value.has("items")) return food(value, reply.sources);
         JSONArray items = value.getJSONArray("items");
-        if (items.length() == 0) throw new Feedback("没有可记录的食物，请明确食物名称或换一张餐食照片。");
+        if (items.length() == 0) throw new Feedback("没有识别到食物，请补充菜名或份量后重试。");
         if (items.length() > 60) throw new Feedback("这餐包含的项目过多，请分开记录。");
         JSONArray foods = new JSONArray();
         for (int i = 0; i < items.length(); i++) foods.put(food(items.getJSONObject(i), reply.sources));

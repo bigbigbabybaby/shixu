@@ -4,6 +4,8 @@
 
   const J = () => window.Journal;
   const pendingMeals = new Set();
+  const estimates = new Map();
+  let refreshEstimate;
   const macros = [
     ['carbs', '碳水', 'carb'],
     ['protein', '蛋白质', 'protein'],
@@ -183,10 +185,6 @@
     return {name: '', carbs: '', protein: '', fat: '', source, note: ''};
   }
 
-  function onlyLeafy(name) {
-    return /^(?:生吃|水煮|白灼|清蒸|焯水|清水煮)?(?:菠菜|生菜|油麦菜|小青菜|上海青|小白菜|空心菜|茼蒿|菜心|苋菜)(?:[（(](?:熟|生|无油|不加油|水煮)[）)])?$/.test(name.trim());
-  }
-
   function reference(food) {
     if (!food.sourceUrl) return null;
     try {
@@ -201,20 +199,29 @@
   window.addEventListener('healthaikeychange', () => {
     const button = document.querySelector('[data-estimate-action]');
     if (button && !button.disabled) {
-      button.textContent = J().hasKey() ? '估算并记入' : '设置 DeepSeek API Key';
+      button.textContent = J().hasKey() ? button.dataset.estimateAction : '设置 DeepSeek API Key';
     }
   });
 
   function meal(root, opts = {}) {
     const wrap = page(root, '记一餐', '按克数、称重价格或日常份量记录。');
+    const date = J().date();
+    let ai = estimates.get(date) || newEstimate();
+    function newEstimate() {
+      return {date, id: J().id(), meal: J().mealType(), name: '', note: '', portion: '',
+        items: [], editing: true, error: '', busy: false, saving: false};
+    }
     const state = {
-      mode: 'saved', query: '', selected: J().foods().find(f => f.id === opts.foodId),
-      label: blank('包装标签'), aiName: '', aiNote: '', aiPortion: '',
+      mode: estimates.has(date) && !opts.foodId ? 'ai' : 'saved', query: '', selected: J().foods().find(f => f.id === opts.foodId),
+      label: blank('包装标签'),
       portion: '100', mealType: J().mealType(), saving: false
     };
     const modesBox = el('div', 'food-modebar');
     const body = el('div', 'food-entry-body');
     wrap.append(modesBox, body);
+    refreshEstimate = current => {
+      if (ai === current && wrap.isConnected && state.mode === 'ai') draw();
+    };
 
     function draw() {
       modesBox.replaceChildren();
@@ -256,7 +263,7 @@
           draw();
         })));
         if (!filtered.length) list.append(empty(state.query ? '食物库里还没有这道食物。' : '还没有保存过食物。', '用 AI 估算', () => {
-          state.aiName = state.query.trim();
+          ai.name = state.query.trim(); ai.editing = true;
           state.mode = 'ai'; draw();
         }));
       }
@@ -365,31 +372,67 @@
     }
 
     function aiLookup() {
-      const form = el('div', 'card food-card');
-      const name = inputField('吃了什么', state.aiName, {placeholder: '例如 燕麦拿铁，中杯热饮一杯', limit: 360});
-      name.input.addEventListener('input', () => { state.aiName = name.input.value; });
-      const portion = inputField('份量（上方已写可留空）', state.aiPortion, {placeholder: '如 一勺，或 13.20元/500g，实付5.25元'});
-      portion.input.addEventListener('input', () => { state.aiPortion = portion.input.value; });
-      const note = inputField('做法或配料（选填）', state.aiNote, {placeholder: '例如 食堂做法，少油，多花生', limit: 240});
-      note.input.addEventListener('input', () => { state.aiNote = note.input.value; });
+      const current = ai;
       const error = errorNode();
-      const action = button(J().hasKey() ? '估算并记入' : '设置 DeepSeek API Key', 'btn primary food-wide', () => {
-        if (!J().hasKey()) { J().configureKey(); return; }
-        if (!state.aiName.trim()) { showError(error, '请填写食物名称。'); name.input.focus(); return; }
-        submitMeal(action, error, '正在估算…', [state.aiName.trim(), state.aiPortion.trim(), state.aiNote.trim()], async () => {
-          const desc = state.aiName.trim();
-          const amount = state.aiPortion.trim() || desc;
-          const fixed = knownPortion(amount);
-          const params = {name: desc, note: state.aiNote.trim(), portion: amount};
-          if (fixed) params.grams = fixed.grams;
-          const raw = await J().ai('estimate', params);
-          const food = normalizedFood({...raw, name: raw.name || desc, source: 'AI 估算'});
-          if (raw.leafy === true || onlyLeafy(food.name)) return skipLeaf();
-          return {food, grams: fixed ? fixed.grams : raw.grams};
+      showError(error, current.error);
+      if (!current.editing && current.items.length) {
+        const actions = el('div', 'food-review-actions');
+        actions.append(button('修改描述', 'food-link', () => {
+          current.editing = true; current.error = ''; draw();
+        }), button('放弃草稿', 'food-link', () => {
+          estimates.delete(date); ai = newEstimate(); draw();
+        }));
+        const review = window.MealReview.review(current, {
+          draw, isCurrent: () => estimates.get(date) === current && !current.editing && wrap.isConnected,
+          onSaved: () => estimates.delete(date)
         });
-      });
-      action.dataset.estimateAction = 'true';
-      form.append(groupTitle('用一句话记餐'), name.box, portion.box, note.box, mealPicker(), error, action);
+        body.append(actions, error, review);
+        return;
+      }
+
+      const form = el('div', 'card food-card');
+      const name = inputField('吃了什么', current.name, {placeholder: '例如 一碗米饭和半份麻婆豆腐', limit: 360});
+      name.input.oninput = () => { current.name = name.input.value; };
+      const portion = inputField('份量（上方已写可留空）', current.portion, {placeholder: '如 一勺，或 13.20元/500g，实付5.25元'});
+      portion.input.oninput = () => { current.portion = portion.input.value; };
+      const note = inputField('做法或配料（选填）', current.note, {placeholder: '例如 食堂做法，少油，多花生', limit: 240});
+      note.input.oninput = () => { current.note = note.input.value; };
+      const title = current.items.length ? '重新估算' : '生成估算草稿';
+      const action = button(current.busy ? '正在估算…' : J().hasKey() ? title : '设置 DeepSeek API Key',
+        'btn primary food-wide', async () => {
+          if (current.busy || current.saving) return;
+          if (!J().hasKey()) { J().configureKey(); return; }
+          const desc = current.name.trim();
+          if (!desc) { showError(error, '请填写吃了什么。'); name.input.focus(); return; }
+          estimates.set(date, current);
+          current.busy = true;
+          current.error = '';
+          draw();
+          try {
+            const amount = current.portion.trim() || desc;
+            // The separate portion field describes the serving. A multi-food description
+            // may contain several prices or weights that must be resolved per item.
+            const fixed = current.portion.trim() ? knownPortion(amount) : J().portion(desc);
+            const params = {name: desc, note: current.note.trim(), portion: amount};
+            if (fixed) params.grams = fixed.grams;
+            const reply = await J().ai('estimate', params);
+            current.items = window.MealReview.fromEstimate(reply, fixed);
+            current.editing = false;
+          } catch (e) {
+            current.error = e.message || '估算失败，请重试。';
+          } finally {
+            current.busy = false;
+            refreshEstimate(current);
+          }
+        });
+      action.dataset.estimateAction = title;
+      name.input.disabled = portion.input.disabled = note.input.disabled = action.disabled = current.busy;
+      form.append(groupTitle('用一句话记餐'), name.box, portion.box, note.box, error, action);
+      if (current.items.length && !current.busy) {
+        form.append(button('返回原草稿', 'food-link', () => {
+          current.editing = false; current.error = ''; draw();
+        }));
+      }
       body.append(form);
     }
 
@@ -414,7 +457,7 @@
       skipLabel.append(skip, '仅绿叶菜，不计入摄入量');
       let submit;
       function refresh() {
-        if (!skipEdited) skip.checked = onlyLeafy(draft.name || '');
+        if (!skipEdited) skip.checked = window.MealReview.onlyLeafy(draft.name || '');
         if (submit) submit.textContent = skip.checked ? '跳过这份绿叶菜' : '记入' + (draft.id ? '当日' : '当日并保存食物');
         const p = J().portion(state.portion);
         hint.textContent = p ? (p.kind === 'price' ? '按价格折合 ' : '食用重量 ') + J().fmt(p.grams) + ' g' :

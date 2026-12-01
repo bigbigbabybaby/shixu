@@ -88,16 +88,35 @@
     d.entries.push(...entries);
     return entries;
   }
+  function goalRatios(d) {
+    const rule = window.ShixuRatios[d.exercise ? 'exercise' : 'rest'];
+    const minCarbs = rule.carbsPerKg;
+    const maxCarbs = rule.maxCarbsPerKg ?? minCarbs;
+    const step = Number.isInteger(d.carbStep) && numeric(d.carbStep, 0, 10) ? d.carbStep : 0;
+    const fraction = step / 10;
+    return {
+      step, minCarbs, maxCarbs,
+      carbsPerKg: minCarbs + (maxCarbs - minCarbs) * fraction,
+      proteinPerKg: rule.proteinPerKg,
+      fatGrams: rule.fatGrams + ((rule.fatAtMaxCarbs ?? rule.fatGrams) - rule.fatGrams) * fraction
+    };
+  }
   window.JournalStore = {
-    read, dayKey, nutrients, totals, uid, currentMealType,
+    read, dayKey, nutrients, totals, uid, currentMealType, goalRatios,
     getDay(date) { return day(read(), date); },
-    plan(date, weight, exercise) {
+    plan(date, weight, exercise, carbStep) {
       if (weight !== null && (!numeric(weight, 0, 1000) || Number(weight) <= 0)) throw new Error('请输入有效的体重（kg）。');
-      mutate(db => Object.assign(day(db, date), {weight: weight === null ? null : Number(weight), exercise: !!exercise}));
+      if (carbStep !== undefined && (!Number.isInteger(carbStep) || !numeric(carbStep, 0, 10))) throw new Error('请选择范围内的碳水系数。');
+      mutate(db => {
+        const d = day(db, date);
+        d.weight = weight === null ? null : Number(weight);
+        d.exercise = !!exercise;
+        if (carbStep !== undefined) d.carbStep = carbStep;
+      });
     },
     targets(d) {
       if (!d.weight) return null;
-      const rule = window.ShixuRatios[d.exercise ? 'exercise' : 'rest'];
+      const rule = goalRatios(d);
       return {
         carbs: d.weight * rule.carbsPerKg,
         protein: d.weight * rule.proteinPerKg,

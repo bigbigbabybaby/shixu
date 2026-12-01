@@ -245,3 +245,4 @@
 }
 .leaf-check {display:flex;align-items:center;gap:8px;min-height:36px;color:var(--muted);font-size:13px}
 .leaf-check input {accent-color:var(--green);width:16px;height:16px}
+.food-review-actions {display:flex;justify-content:space-between;gap:12px}
