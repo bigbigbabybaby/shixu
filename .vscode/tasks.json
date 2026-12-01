@@ -1,0 +1,49 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "食序 · 初始化本地环境",
+      "type": "process",
+      "command": "/usr/bin/python3",
+      "args": [
+        "${workspaceFolder}/scripts/project.py",
+        "setup"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "食序 · 构建 APK",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": [
+        "${workspaceFolder}/scripts/project.py",
+        "build"
+      ],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "食序 · 安装到安卓手机并启动",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": [
+        "${workspaceFolder}/scripts/project.py",
+        "install"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "食序 · 预览手机界面",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": [
+        "${workspaceFolder}/scripts/project.py",
+        "preview"
+      ],
+      "problemMatcher": []
+    }
+  ]
+}

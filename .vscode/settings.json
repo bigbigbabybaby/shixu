@@ -1,0 +1,21 @@
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
+  "files.watcherExclude": {
+    "**/.toolchain/**": true,
+    "**/.venv/**": true,
+    "**/build/**": true,
+    "**/.signing/**": true
+  },
+  "search.exclude": {
+    "**/.toolchain": true,
+    "**/.venv": true,
+    "**/build": true,
+    "**/.signing": true
+  },
+  "java.project.sourcePaths": [
+    "app/src/main/java"
+  ],
+  "java.project.referencedLibraries": [
+    ".toolchain/android-sdk/platforms/android-34/android.jar"
+  ]
+}
