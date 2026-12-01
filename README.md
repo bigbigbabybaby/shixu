@@ -4,7 +4,7 @@
 
 ## 下载与安装
 
-用 Android 8.0 及以上的手机下载安装包，打开 `shixu.apk` 并按系统提示安装。已有同签名版本的用户可以直接覆盖更新，保留本机的饮食记录。[下载最新版 APK](https://github.com/bigbigbabybaby/shixu/releases/latest/download/shixu.apk) · [查看版本说明](https://github.com/bigbigbabybaby/shixu/releases/latest)
+用 Android 8.0 及以上的手机下载安装包并打开 `shixu.apk`。已安装旧版时，在同一台手机上选择「更新」，即可保留「我的食物」、体重和历史饮食记录。请保留旧应用及其数据，卸载或清除数据都会删除本地记录。若系统提示签名冲突，先取消安装并核对安装包来源。[下载最新版 APK](https://github.com/bigbigbabybaby/shixu/releases/latest/download/shixu.apk) · [查看版本说明](https://github.com/bigbigbabybaby/shixu/releases/latest)
 
 ## 每日目标
 
